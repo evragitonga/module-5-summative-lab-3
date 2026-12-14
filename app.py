@@ -3,7 +3,7 @@ from flask_migrate import Migrate
 from config import db,bcrypt
 from models import User,Note
 from flask_restful import Api,Resource
-from schemas import NoteSchema
+from schemas import NoteSchema,UserSchema
 
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = "sqlite:///user.db"
@@ -90,6 +90,33 @@ class DeleteNote(Resource):
         return NoteSchema().dump(note),200
     
 
+class SignUp(Resource):
+    def post(self):
+        data = request.get_json(silent=True) or {}
+        username = data.get("username")
+        email = data.get("email")
+        password = data.get("password")
+        
+        if not username or not email or not password:
+            return {"error":"username and email and password are required"},400
+        
+        existing_user =  User.query.filter(
+            (User.username == username) |
+            (User.email == email)
+        ).first()
+        
+        if existing_user:
+            return {"error":"User already exists"},400
+        
+        user = User(username=username,email=email)
+        user.password_hash = password
+        
+        db.session.add(user)
+        db.session.commit()
+        
+        return UserSchema().dump(user),201
+
+
         
 api.add_resource(Home,"/")
 api.add_resource(Notes,"/notes")
@@ -97,5 +124,7 @@ api.add_resource(NoteByID,"/notes/<int:id>")
 api.add_resource(CreateNote,"/notes")
 api.add_resource(UpdateNote,"/notes/<int:id>")
 api.add_resource(DeleteNote,"/notes/<int:id>")
+api.add_resource(SignUp,"/users")
+
 if __name__ == "__main__":
     app.run(port=5555,debug=True)
