@@ -6,7 +6,22 @@ class User(db.Model):
     id = db.Column(db.Integer,primary_key=True)
     username = db.Column(db.String(50),unique=True,nullable=False)
     email = db.Column(db.String(100),unique=True,nullable=False)
+    _password_hash = db.Column(db.String,nullable=False)
     notes = db.relationship("Note",back_populates="user",cascade="all,delete-orphan")
+    
+    @hybrid_property
+    def password_hash(self):
+        return AttributeError("Password hash cannot be accessed")
+    
+    @password_hash.setter
+    def password_hash(self,password):
+        self._password_hash = bcrypt.generate_password_hash(password.encode("utf-8")).decode("utf-8")
+        
+    def authenticate(self,password):
+        return bcrypt.check_password_hash(self._password_hash,password.encode("utf-8"))
+    
+    def __repr__(self):
+        return f"Id: {self.id}, User: {self.username}"
     
 class Note(db.Model):
     __tablename__ = "notes"
