@@ -1,4 +1,4 @@
-from flask import Flask,make_response,jsonify,request
+from flask import Flask,make_response,jsonify,request,session
 from flask_migrate import Migrate
 from config import db,bcrypt
 from models import User,Note
@@ -8,7 +8,7 @@ from schemas import NoteSchema,UserSchema
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = "sqlite:///user.db"
 app.config["SQLALCHEMY_ECHO"] = True
-app.config['SECRET-_KEY'] = 4
+app.config['SECRET_KEY'] = "4"
 
 db.init_app(app)
 bcrypt.init_app(app)
@@ -17,6 +17,13 @@ migrate = Migrate(app,db)
 
 api = Api(app)
 
+@app.before_request
+def is_logged():
+    if request.endpoint == "/" or request.endpoint == "login" or request.endpoint == "signup":
+        return
+    
+    if not session.get("user_id"):
+        return jsonify({"error":"unauthorized"}),401
 
 
 class Home(Resource):
@@ -115,16 +122,36 @@ class SignUp(Resource):
         db.session.commit()
         
         return UserSchema().dump(user),201
+    
+class Login(Resource):
+    def post(self):
+        data = request.get_json(silent=True) or {}
+        username = data.get("username")
+        password = data.get("password")
+        
+        if not username or not password:
+            return {"error":"username and password are required"},400
+        
+        user = User.query.filter_by(username=username).first()
+        
+        if user and user.authenticate(password):
+            session.clear()
+            session['user_id'] = user.id
+            user_data = UserSchema().dump(user)
+            return {"message":"Logged in successfully","User: ": user_data},201
+        return {"error":"invalid username or password"},401
 
 
         
-api.add_resource(Home,"/")
+api.add_resource(Home,"/",endpoint="/")
 api.add_resource(Notes,"/notes")
 api.add_resource(NoteByID,"/notes/<int:id>")
 api.add_resource(CreateNote,"/notes")
 api.add_resource(UpdateNote,"/notes/<int:id>")
 api.add_resource(DeleteNote,"/notes/<int:id>")
-api.add_resource(SignUp,"/users")
+api.add_resource(SignUp,"/signup",endpoint="signup")
+api.add_resource(Login,"/login",endpoint="login")
+
 
 if __name__ == "__main__":
     app.run(port=5555,debug=True)
