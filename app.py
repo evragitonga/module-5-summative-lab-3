@@ -140,6 +140,11 @@ class Login(Resource):
             user_data = UserSchema().dump(user)
             return {"message":"Logged in successfully","User: ": user_data},201
         return {"error":"invalid username or password"},401
+    
+class Logout(Resource):
+    def delete(self):
+        session.clear()
+        return jsonify({"message":"Logout successfull"})
 
 
         
@@ -151,6 +156,7 @@ api.add_resource(UpdateNote,"/notes/<int:id>")
 api.add_resource(DeleteNote,"/notes/<int:id>")
 api.add_resource(SignUp,"/signup",endpoint="signup")
 api.add_resource(Login,"/login",endpoint="login")
+api.add_resource(Logout,"/logout")
 
 
 if __name__ == "__main__":
