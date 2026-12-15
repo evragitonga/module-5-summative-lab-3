@@ -32,34 +32,33 @@ class Home(Resource):
     
 class Notes(Resource):
     def get(self):
-        notes = Note.query.all()
+        user_id = session.get("user_id")
+        notes = Note.query.filter_by(user_id=user_id)
         return NoteSchema(many=True).dump(notes),200
     
 class NoteByID(Resource):
     def get(self,id):
-        note = Note.query.get(id)
-        if note is None:
-            return {"error":"Note not found"},404
-        return NoteSchema().dump(note),200
+        user_id = session.get("user_id")
+        user = User.query.get(user_id)
+        for x in user.notes:
+            if x.id == id:
+                return NoteSchema().dump(x),200
+        return {"error":"Note not found"},404
+        
+        
     
 class CreateNote(Resource):
     def post(self):
         data = request.get_json(silent=True) or {}
         title = data.get("title")
         content = data.get("content")
+        user_id = session.get("user_id")
+        user = User.query.get(user_id)
         
         if not title or not content:
             return {"error":"title and content are required"},400
         
-        user1 = User(
-            username="dav",
-            email="dav2gmail.com",
-            password_hash="djjhhlwu"
-            )
-        db.session.add(user1)
-        db.session.commit()
-        
-        note = Note(title=title,content=content,user=user1)
+        note = Note(title=title,content=content,user=user)
         
         db.session.add(note)
         db.session.commit()
@@ -68,33 +67,39 @@ class CreateNote(Resource):
 
 class UpdateNote(Resource):
     def patch(self,id):
-        note = Note.query.get(id)
-        data = request.get_json()
-        
-        if note is None:
-            return {"error":"Note not found"},404
-        
-        if "title" in data:
-            note.title = data['title']
-            db.session.commit()
-        elif "content" in data:
-            note.content = data['content']
-            db.session.commit()
-        else:
-            return {"error":"title or content must be entered"},400
+        user_id = session.get("user_id")
+        user = User.query.get(user_id)
+        data = request.get_json(silent=True) or {}
+        for note in user.notes:
+            if note.id == id:
+                if "title" not in data and "content" not in data:
+                    return {"error":"title or content must be entered"},400
+                if "title" in data:
+                    note.title = data.get("title")
+                    
+                if "content" in data:
+                    note.content = data.get('content')
+                
+                db.session.commit()
+                return NoteSchema().dump(note),200
             
-        return NoteSchema().dump(note),200
+        return {"error":"Note not found"},404
+            
+        
             
             
 class DeleteNote(Resource):
     def delete(self,id):
-        note = Note.query.get(id)
-        if note is None:
-            return make_response(jsonify({"error":"Note not found"})),404
+        user_id = session.get("user_id")
+        user = User.query.get(user_id)
         
-        db.session.delete(note)
-        db.session.commit()
-        return NoteSchema().dump(note),200
+        for note in user.notes:
+            if note.id == id:
+                db.session.delete(note)
+                db.session.commit()
+                return NoteSchema().dump(note),200
+        return make_response(jsonify({"error":"Note not found"})),404
+        
     
 
 class SignUp(Resource):
@@ -138,13 +143,24 @@ class Login(Resource):
             session.clear()
             session['user_id'] = user.id
             user_data = UserSchema().dump(user)
-            return {"message":"Logged in successfully","User: ": user_data},201
+            return {"message":"Logged in successfully","User: ": user_data},200
         return {"error":"invalid username or password"},401
     
 class Logout(Resource):
     def delete(self):
         session.clear()
-        return jsonify({"message":"Logout successfull"})
+        return jsonify({"message":"Logout successful"})
+    
+class Me(Resource):
+    def get(self):   
+        user_id = session.get("user_id")
+        
+        user = User.query.get(user_id)
+        
+        if user is None:
+            return {"error":"User not found"},404
+        
+        return UserSchema().dump(user),200
 
 
         
@@ -157,6 +173,7 @@ api.add_resource(DeleteNote,"/notes/<int:id>")
 api.add_resource(SignUp,"/signup",endpoint="signup")
 api.add_resource(Login,"/login",endpoint="login")
 api.add_resource(Logout,"/logout")
+api.add_resource(Me,"/me")
 
 
 if __name__ == "__main__":
